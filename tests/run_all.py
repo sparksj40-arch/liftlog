@@ -8,6 +8,7 @@ checks=[
     ("JavaScript syntax", ["node","--check"], sorted(ROOT.glob("*.js"))+sorted((ROOT/"tests").glob("*.js"))),
     ("Node regression tests", ["node","--test"], [sorted((ROOT/"tests").glob("*.test.js"))]),
     ("Browser smoke", [sys.executable,"-u"], [ROOT/"tests/browser_smoke.py"]),
+    ("V2.2 browser workflow", [sys.executable,"-u"], [ROOT/"tests/v22_browser.py"]),
     ("Browser upgrade and recovery", [sys.executable,"-u"], [ROOT/"tests/browser_upgrade.py"]),
 ]
 results=[]

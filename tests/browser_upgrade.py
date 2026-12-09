@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="liftlog-upgrade-") as tmp:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None)
-            context = browser.new_context(accept_downloads=True, viewport={"width":390,"height":844})
+            context = browser.new_context(accept_downloads=True, viewport={"width":390,"height":844},timezone_id="America/Detroit")
             page = context.new_page()
             page.set_default_timeout(15000)
             errors = []
@@ -110,7 +110,7 @@ with tempfile.TemporaryDirectory(prefix="liftlog-upgrade-") as tmp:
                 })
             }""")
             page.reload()
-            page.locator(".dashboard-home").wait_for()
+            page.locator("#nav [data-v=dashboard]").wait_for()
             page.get_by_role("heading",name="Synthetic planned workout").wait_for()
             wait_saved(page)
             upgraded=state(page)
@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix="liftlog-upgrade-") as tmp:
             assert upgraded["draft"]==original["draft"], "Upgrade altered active workout"
             assert upgraded["prefs"]==original["prefs"], "Upgrade altered preferences"
             assert upgraded["extension"]["events"]==[]
-            print("PASS actual V2.0 to V2.1 service worker upgrade preserves database")
+            print("PASS actual V2.0 to V2.2 service worker upgrade preserves database")
             # Verify actual offline navigation and local writes.
             context.set_offline(True)
             page.reload()
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(prefix="liftlog-upgrade-") as tmp:
             assert data["config"]=={"clientId":"","sheetId":""}
             assert data["draft"]["exercises"][0]["sets"][1]["weight"]=="95"
             print("PASS offline complete JSON export without cloud configuration")
-            clean=browser.new_context(viewport={"width":390,"height":844})
+            clean=browser.new_context(viewport={"width":390,"height":844},timezone_id="America/Detroit")
             recovered=clean.new_page()
             recovered.set_default_timeout(15000)
             recovered.on("pageerror",lambda e: errors.append(str(e)))
@@ -156,7 +156,7 @@ with tempfile.TemporaryDirectory(prefix="liftlog-upgrade-") as tmp:
                     d.dismiss()
             recovered.on("dialog",handle_dialog)
             recovered.goto(url)
-            recovered.get_by_role("heading",name="Personal dashboard").wait_for()
+            recovered.get_by_role("heading",name="Personal Dashboard").wait_for()
             wait_saved(recovered)
             recovered.locator("#import-file").set_input_files(backup)
             recovered.get_by_role("heading",name="Synthetic planned workout").wait_for()

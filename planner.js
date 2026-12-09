@@ -14,7 +14,7 @@ export function occurs(r,date){return r.dates.some(d=>{if(d===date)return true;i
 // Email evidence is not permission to change a user's cancellation decision.
 export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid subscription candidate');
-  const textFields=['company','description','currency','frequency','start','renewal','trialEnd','promoEnd','deadline','instructions'];
+  const textFields=['company','description','currency','frequency','start','renewal','trialEnd','promoEnd','deadline','instructions','billingCompany','sourceDomain','identityStatus'];
   if(typeof payload.company!=='string'||!payload.company.trim())throw Error('Candidate needs a company name');
   for(const k of textFields)if(payload[k]!=null&&typeof payload[k]!=='string')throw Error('Invalid candidate '+k);
   if(payload.amount!=null&&(!Number.isFinite(payload.amount)||payload.amount<0))throw Error('Invalid candidate amount');
@@ -35,6 +35,7 @@ export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={})
     const value=payload[k];
     if(typeof value!=='string'||!value.trim()||(k==='frequency'&&value==='unknown'))continue;
     // An uncertain new deadline must not postpone an existing protective cutoff.
+    if(existing&&k==='company'&&existing.identityConfirmed&&normalizeService(value)!==normalizeService(existing.company))continue;
     if(k==='deadline'&&draft.deadline&&value>draft.deadline)continue;
     if(existing&&((k==='trialEnd'&&existing.intent==='trial')||(k==='renewal'&&existing.intent==='one-period'))&&draft[k]&&value>draft[k])continue;
     draft[k]=value.trim();
@@ -45,7 +46,7 @@ export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={})
   draft.sources=[...new Set([...(existing?.sources??[]),...sources])];
   delete draft.proposalId;
   if(proposalId)draft.proposalId=proposalId;
-  return {draft,base:current,existing:!!existing,possibleDuplicate:!existing&&all.some(s=>normalizeService(s.company)===normalizeService(draft.company)),evidenceStatus:typeof payload.status==='string'?payload.status:'unknown',evidence:C.clone(Object.fromEntries([...textFields,'amount','status'].filter(k=>Object.hasOwn(payload,k)).map(k=>[k,payload[k]])))};
+  return {draft,base:current,existing:!!existing,possibleDuplicate:!existing&&all.some(s=>normalizeService(s.company)===normalizeService(draft.company)),suggestedMatchId:!existing&&all.filter(s=>normalizeService(s.company)===normalizeService(draft.company)).length===1?all.find(s=>normalizeService(s.company)===normalizeService(draft.company)).id:null,evidenceStatus:typeof payload.status==='string'?payload.status:'unknown',evidence:C.clone(Object.fromEntries([...textFields,'amount','status'].filter(k=>Object.hasOwn(payload,k)).map(k=>[k,payload[k]])))};
 }
 export function normalizeService(s){return s.trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 export function saveSubscription(db,s){

@@ -5,7 +5,7 @@ export const disconnect=()=>{token='';expiry=0;generation++;authorizing=false};
 export const authorizationStatus=()=>({authorized:authorized(),authorizing,expiresAt:authorized()?expiry:null});
 function gis(){if(window.google?.accounts?.oauth2)return Promise.resolve();return loading??=new Promise((res,rej)=>{let s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=res;s.onerror=()=>{loading=null;s.remove();rej(Error('Google sign-in library unavailable'))};document.head.append(s)})}
 export const prepare=()=>gis();
-export async function authorize(clientId){
+export async function authorize(clientId,{selectAccount=false}={}){
   if(!clientId?.endsWith('.apps.googleusercontent.com'))throw Error('Enter a valid Google OAuth web client ID');
   if(authorizing)throw Error('Google authorization is already open');
   const attempt=++generation;authorizing=true;
@@ -21,7 +21,7 @@ export async function authorize(clientId){
         if(!Number.isFinite(seconds)||seconds<=60)return reject(Error('Google returned an invalid authorization lifetime'));
         token=r.access_token;expiry=Date.now()+(seconds-60)*1000;resolve();
       },error_callback:r=>reject(Error(r.type||'Authorization cancelled'))});
-      c.requestAccessToken({prompt:'select_account'});
+      c.requestAccessToken({prompt:selectAccount?'select_account':''});
     });
   }finally{if(attempt===generation)authorizing=false}
 }

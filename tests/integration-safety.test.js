@@ -31,10 +31,10 @@ test('email candidate preserves user choices, earlier deadlines and unknown fiel
  assert.deepEqual(d,before);assert.equal(r.draft.intent,old.intent);assert.equal(r.draft.status,old.status);assert.equal(r.draft.deadline,old.deadline);assert.equal(r.draft.trialEnd,old.trialEnd);assert.equal(r.draft.currency,'USD');assert.equal(r.draft.amount,12);assert.equal(r.draft.cancelDate,'');assert.equal(r.draft.description,old.description);assert.deepEqual(r.draft.reminderDays,old.reminderDays);assert.deepEqual(r.draft.sources,['email-1','email-2']);assert.equal(r.evidenceStatus,'cancelled');assert.equal(r.draft.proposalId,'candidate');
  assert.equal(P.cancellationDate(r.draft),'2026-11-29');
 });
-test('new candidate requires verification and currency, rejects ambiguous or stale evidence',()=>{
+test('new candidate allows unknown currency, requires review and rejects ambiguous or stale evidence',()=>{
  const d=C.newDB();subscription(d);subscription(d,'two',['email-2']);
  const r=P.subscriptionCandidate(d,{company:'Synthetic service',amount:5,status:'active',intent:'indefinite',sources:['email-new']});
- assert.equal(r.draft.currency,'');assert.equal(r.draft.status,'verification');assert.equal(r.draft.intent,'later');assert.equal(r.possibleDuplicate,true);assert.throws(()=>P.saveSubscription(d,r.draft),/Invalid subscription/);
+ assert.equal(r.draft.currency,'');assert.equal(r.draft.status,'verification');assert.equal(r.draft.intent,'later');assert.equal(r.possibleDuplicate,true);assert.equal(P.saveSubscription(d,r.draft).currency,'');assert.deepEqual(P.monthlyTotals([r.draft]),{});assert.throws(()=>P.saveSubscription(d,{...r.draft,currency:'US'}),/three-letter/);
  assert.throws(()=>P.subscriptionCandidate(d,{company:'Synthetic service',sources:['email-1','email-2']}),/multiple subscriptions/);
  assert.throws(()=>P.subscriptionCandidate(d,{id:'one',company:'Synthetic service',sources:['email-1']},{base:'stale'}),/revision changed/);
  assert.throws(()=>P.subscriptionCandidate(d,{id:'missing',company:'Synthetic service',sources:['email-1']}),/unknown or conflicting/);
@@ -57,7 +57,7 @@ test('OAuth requires scope, valid lifetime and token; cancelled callback cannot 
   let {p}=await start();callback({access_token:'test',expires_in:3600,scope:'wrong'});await assert.rejects(p,/permission/);
   ({p}=await start());callback({access_token:'test',expires_in:1,scope});await assert.rejects(p,/lifetime/);
   ({p}=await start());callback({expires_in:3600,scope});await assert.rejects(p,/access token/);
-  ({p}=await start());assert.equal(requestOptions.prompt,'select_account');await assert.rejects(G.authorize(client),/already open/);G.disconnect();callback({access_token:'test',expires_in:3600,scope});await assert.rejects(p,/cancelled/);assert.equal(G.authorized(),false);
+  ({p}=await start());assert.equal(requestOptions.prompt,'');await assert.rejects(G.authorize(client),/already open/);G.disconnect();callback({access_token:'test',expires_in:3600,scope});await assert.rejects(p,/cancelled/);assert.equal(G.authorized(),false);
   ({p}=await start());callback({access_token:'test',expires_in:3600,scope});await p;assert.equal(G.authorizationStatus().authorized,true);assert.ok(G.authorizationStatus().expiresAt>Date.now());
   globalThis.fetch=async()=>({ok:false,status:401,statusText:'Unauthorized',json:async()=>({})});
   await assert.rejects(G.readSheet('synthetic'),/401/);assert.equal(G.authorized(),false);
