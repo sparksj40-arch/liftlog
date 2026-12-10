@@ -14,13 +14,13 @@ export function occurs(r,date){return r.dates.some(d=>{if(d===date)return true;i
 // Email evidence is not permission to change a user's cancellation decision.
 export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={}){
   if(!payload||typeof payload!=='object'||Array.isArray(payload))throw Error('Invalid subscription candidate');
-  const textFields=['company','description','currency','frequency','start','renewal','trialEnd','promoEnd','deadline','instructions','billingCompany','sourceDomain','identityStatus'];
+  const textFields=['company','description','currency','frequency','start','renewal','trialEnd','promoEnd','deadline','instructions','billingCompany','sourceDomain','identityStatus','serviceKind','iconUrl','currencySymbol','estimatedRenewal'];
   if(typeof payload.company!=='string'||!payload.company.trim())throw Error('Candidate needs a company name');
   for(const k of textFields)if(payload[k]!=null&&typeof payload[k]!=='string')throw Error('Invalid candidate '+k);
   if(payload.amount!=null&&(!Number.isFinite(payload.amount)||payload.amount<0))throw Error('Invalid candidate amount');
   if(payload.currency&& !/^[A-Z]{3}$/.test(payload.currency))throw Error('Invalid candidate currency');
   if(payload.frequency&&!['weekly','monthly','quarterly','annual','other','unknown'].includes(payload.frequency))throw Error('Invalid candidate frequency');
-  for(const k of ['start','renewal','trialEnd','promoEnd','deadline'])if(payload[k]&&!C.isDate(payload[k]))throw Error('Invalid candidate '+k);
+  for(const k of ['start','renewal','trialEnd','promoEnd','deadline','estimatedRenewal'])if(payload[k]&&!C.isDate(payload[k]))throw Error('Invalid candidate '+k);
   if(!Array.isArray(payload.sources)||!payload.sources.length||payload.sources.some(s=>typeof s!=='string'||!s.trim()))throw Error('Candidate needs source email references');
   if(payload.id!=null&&(typeof payload.id!=='string'||!payload.id))throw Error('Invalid candidate record ID');
   const sources=[...new Set(payload.sources.map(s=>s.trim()))],all=subscriptions(db);
@@ -35,7 +35,7 @@ export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={})
     const value=payload[k];
     if(typeof value!=='string'||!value.trim()||(k==='frequency'&&value==='unknown'))continue;
     // An uncertain new deadline must not postpone an existing protective cutoff.
-    if(existing&&k==='company'&&existing.identityConfirmed&&normalizeService(value)!==normalizeService(existing.company))continue;
+    if(existing&&existing.identityConfirmed&&normalizeService(payload.company)!==normalizeService(existing.company)&&['company','iconUrl','serviceKind','identityStatus'].includes(k))continue;
     if(k==='deadline'&&draft.deadline&&value>draft.deadline)continue;
     if(existing&&((k==='trialEnd'&&existing.intent==='trial')||(k==='renewal'&&existing.intent==='one-period'))&&draft[k]&&value>draft[k])continue;
     draft[k]=value.trim();
@@ -56,7 +56,7 @@ export function saveSubscription(db,s){
   if(!['weekly','monthly','quarterly','annual','other','unknown'].includes(s.frequency))throw Error('Select a valid billing frequency');
   if(s.amount!==null&&(!Number.isFinite(s.amount)||s.amount<0))throw Error('Enter a nonnegative amount or leave it blank');
   if(typeof s.currency!=='string'||(s.currency!==''&&!/^[A-Z]{3}$/.test(s.currency)))throw Error('Enter a three-letter currency code or leave it blank if unknown');
-  for(let k of ['start','renewal','trialEnd','promoEnd','deadline','cancelDate'])if(s[k]&&!C.isDate(s[k]))throw Error('Enter a valid date for '+k);
+  for(let k of ['start','renewal','trialEnd','promoEnd','deadline','cancelDate','estimatedRenewal'])if(s[k]&&!C.isDate(s[k]))throw Error('Enter a valid date for '+k);
   let old=X.getExt(db,'subscription:record:'+s.id);
   let duplicate=subscriptions(db).find(v=>v.id!==s.id&&(v.sources??[]).some(x=>(s.sources??[]).includes(x)));
   if(duplicate)throw Error('Source email already belongs to '+duplicate.company);

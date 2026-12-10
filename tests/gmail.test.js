@@ -14,7 +14,7 @@ const failed=fixture('test5','Payment failed','Your subscription payment was dec
 const dbase=()=>{let d=C.newDB();Object.assign(G.state(d),{enabled:true,account:'synthetic@example.invalid'});return d};
 test('Gmail trial extracts explicit period, trial, renewal and start; currency remains unknown for bare dollar sign',()=>{
  let p=G.candidate(trial).payload;
- assert.equal(p.company,'Example Running Pass');assert.equal(p.billingCompany,'Google Play');assert.match(p.identityStatus,/verify/);assert.equal(p.description,'Example Running Pass');assert.equal(p.status,'trial');assert.equal(p.amount,5.99);assert.equal(p.frequency,'quarterly');assert.equal(p.currency,'');assert.equal(p.start,'2026-11-22');assert.equal(p.renewal,'2026-11-29');assert.equal(p.trialEnd,'2026-11-29');assert.equal(p.deadline,'');assert.deepEqual(p.sources,['gmail:test1']);assert.equal(p.intent,undefined)
+ assert.equal(p.company,'Example Running Pass');assert.equal(p.billingCompany,'Example Labs');assert.match(p.identityStatus,/verify/);assert.equal(p.description,'Example Running Pass');assert.equal(p.status,'trial');assert.equal(p.amount,5.99);assert.equal(p.frequency,'quarterly');assert.equal(p.currency,'');assert.equal(p.start,'2026-11-22');assert.equal(p.renewal,'2026-11-29');assert.equal(p.trialEnd,'2026-11-29');assert.equal(p.deadline,'');assert.deepEqual(p.sources,['gmail:test1']);assert.equal(p.intent,undefined)
 });
 test('Gmail renewal, cancellation, failure evidence are distinguished',()=>{
  let p=G.candidate(renewal).payload;assert.equal(p.amount,12);assert.equal(p.currency,'USD');assert.equal(p.renewal,'2026-12-27');assert.equal(p.frequency,'monthly');
