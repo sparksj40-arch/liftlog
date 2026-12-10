@@ -48,6 +48,15 @@ export function subscriptionCandidate(db,payload,{base=null,proposalId=null}={})
   if(proposalId)draft.proposalId=proposalId;
   return {draft,base:current,existing:!!existing,possibleDuplicate:!existing&&all.some(s=>normalizeService(s.company)===normalizeService(draft.company)),suggestedMatchId:!existing&&all.filter(s=>normalizeService(s.company)===normalizeService(draft.company)).length===1?all.find(s=>normalizeService(s.company)===normalizeService(draft.company)).id:null,evidenceStatus:typeof payload.status==='string'?payload.status:'unknown',evidence:C.clone(Object.fromEntries([...textFields,'amount','status'].filter(k=>Object.hasOwn(payload,k)).map(k=>[k,payload[k]])))};
 }
+// An old local rejection must survive introduction of cloud/AI proposals.
+export function subscriptionProposalVisible(db,p){
+ if(p.kind!=='subscription'||p.approval==='REJECTED'||X.getExt(db,'decision:'+p.id))return false;
+ if(!p.id.startsWith('ai-sub-'))return true;
+ const ids=(p.payload?.sources??[]).filter(x=>typeof x==='string'&&/^gmail:[A-Za-z0-9_-]+$/.test(x)).map(x=>x.slice(6));
+ if(!ids.length)return true;
+ const accepted=new Set(subscriptions(db).flatMap(s=>s.sources??[]));
+ return !ids.every(id=>accepted.has('gmail:'+id)||X.getExt(db,'decision:gmail-'+id)||X.getExt(db,'decision:ai-sub-'+id));
+}
 export function normalizeService(s){return s.trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()}
 export function saveSubscription(db,s){
   if(typeof s.company!=='string'||!s.company.trim())throw Error('Enter the service or company name');
