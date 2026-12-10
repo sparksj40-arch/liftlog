@@ -1,7 +1,7 @@
 name: Verify development and package OCR
 on:
   push:
-    branches: ['development/v2.1', 'dev/v2.2']
+    branches: ['development/v2.1', 'dev/v2.2', 'hotfix/v2.2-subscriptions']
   pull_request:
     branches: ['main']
   workflow_dispatch:

@@ -1,4 +1,4 @@
-import {identifySubscription} from './subscription-identity.js';
+import {identifySubscription,estimateRenewal} from './subscription-identity.js';
 // Direct, read-only Gmail discovery. No server, AI API, refresh token, or scheduled ChatGPT task.
 import {prepare} from './cloud.js';
 import * as X from './extensions.js';
@@ -6,6 +6,7 @@ import * as P from './planner.js';
 import * as C from './core.js';
 export const SCOPE='https://www.googleapis.com/auth/gmail.readonly';
 const ROOT='https://gmail.googleapis.com/gmail/v1/users/me',DAY=86400000,OVERLAP=7*DAY,PAGE=25;
+const PARSER_VERSION=3;
 const QUERY='-in:spam -in:trash {subject:subscription subject:renewal subject:trial subject:membership subject:receipt subject:invoice subject:payment subject:billing subject:canceled subject:cancelled subject:renewed "auto-renewing subscription" "automatically renew" "recurring payment" "trial will end" "payment declined" "next billing"}';
 let token='',expiry=0,generation=0,authorizing=false,account='';
 const tokenValid=()=>!!token&&Date.now()<expiry;
@@ -14,7 +15,7 @@ export const authorizationStatus=()=>({authorized:authorized(),authorizing,accou
 export const disconnect=()=>{generation++;token='';expiry=0;account='';authorizing=false};
 export function state(db){return X.initExt(db).gmail??={enabled:false,account:'',pending:[],seen:[],lastSuccess:null,recent:null,history:null,historyDone:false}}
 export function reset(db){disconnect();delete X.initExt(db).gmail;return state(db)}
-export function due(db,now=Date.now()){let s=state(db);return s.enabled&&(!s.lastSuccess||now-Date.parse(s.lastSuccess)>=DAY||!!s.recent)}
+export function due(db,now=Date.now()){let s=state(db);return s.enabled&&(!s.lastSuccess||now-Date.parse(s.lastSuccess)>=DAY||!!s.recent||pending(db).some(p=>p.parserVersion!==PARSER_VERSION))}
 async function api(path){
  if(!tokenValid())throw Error('Reconnect Gmail; authorization expired');
  if(!/^\/(?:profile|messages(?:\/[A-Za-z0-9_-]+)?(?:\?|$))/.test(path))throw Error('Unexpected Gmail resource');
@@ -61,11 +62,11 @@ const dateAfter=(s,words)=>iso(s.match(new RegExp('(?:'+words+')\\s*(?:(?:on|by|
 const clean=(s,max=180)=>String(s||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max);
 function price(s){
  let r=s.match(/(?:\b(USD|EUR|GBP|CAD|AUD)\s*|([$€£])\s*)(\d{1,6}(?:[.,]\d{2})?)\s*(?:(USD|EUR|GBP|CAD|AUD)\s*)?(?:\/|per|every|each)\s*(?:(\d+)\s*)?(weeks?|months?|years?|quarters?)/i);
- if(!r)return {amount:null,currency:'',frequency:'unknown',display:''};
+ if(!r)return {amount:null,currency:'',frequency:'unknown',display:'',currencySymbol:''};
  let n=Number(r[3].replace(',','.')),count=Number(r[5]||1),unit=r[6].toLowerCase(),frequency='other';
  if(count===1)frequency=unit.startsWith('week')?'weekly':unit.startsWith('month')?'monthly':unit.startsWith('year')?'annual':'quarterly';
  if(count===3&&unit.startsWith('month'))frequency='quarterly';if(count===12&&unit.startsWith('month'))frequency='annual';
- return {amount:Number.isFinite(n)?n:null,currency:(r[1]||r[4]||({'€':'EUR','£':'GBP'}[r[2]])||'').toUpperCase(),frequency,display:clean(r[0],70)}
+ return {amount:Number.isFinite(n)?n:null,currency:(r[1]||r[4]||({'€':'EUR','£':'GBP'}[r[2]])||'').toUpperCase(),frequency,display:clean(r[0],70),currencySymbol:r[2]||''}
 }
 export function candidate(m,records=[]){
  if(!safeId(m.id))return null;
@@ -78,20 +79,25 @@ export function candidate(m,records=[]){
  let failure=/\b(?:payment (?:was |has been )?(?:declined|failed)|(?:renewal|payment) (?:could not|cannot) be (?:completed|processed)|unable to (?:charge|process your payment))\b/i.test(t)&&/\b(?:subscription|membership|renewal|recurring)\b/i.test(t);
  let change=/\b(?:subscription (?:plan )?price|membership price|price (?:increase|change|update))\b/i.test(subject)&&/\b(?:new price|will (?:increase|change)|effective|price)\b/i.test(body);
  let renew=/\b(?:renewal (?:complete|successful|confirmation)|subscription (?:renewed|confirmation)|membership (?:renewed|confirmation)|(?:your|the) (?:subscription|membership) (?:has been renewed|will renew|renews|is active)|you (?:have )?(?:subscribed|signed up for a subscription)|auto-renewing subscription|recurring payment (?:receipt|confirmation))\b/i.test(t);
+ // Store receipts may put the developer between 'subscription' and 'has renewed'.
+ let play=/\bGoogle Play\b/i.test(t)&&/(?:<|^)[^<>\s]+@google\.com(?:>|$)/i.test(from);
+ let paidAfterTrial=play&&/\byour trial of .{1,180}? has ended\b/i.test(t)&&/\bsubscription continues\b/i.test(t);
+ if(play&&/\byour subscription from .{1,120}? on Google Play has renewed\b/i.test(t))renew=true;
+ if(paidAfterTrial){renew=true;trial=false}
  let ending=/\b(?:subscription|membership) (?:benefits )?(?:are |is )?ending soon\b/i.test(subject);
  if(!trial&&!cancelled&&!failure&&!change&&!renew&&!ending)return null;
  let company=clean(from.replace(/<[^>]+>/g,'').replace(/^["']|["']$/g,''))||clean(from);
  if(company.includes('@'))company=company.split('@')[1]||company;
  let billingCompany=company,productLabel='',description=clean(subject),status=failure?'payment failure':cancelled?'cancelled':ending?'ending':trial?'trial':change?'price change':'active/renewal evidence';
- let play=/\bGoogle Play\b/i.test(t)&&/\bgoogle\.com\b/i.test(from);
- if(play){const vendor=t.match(/(?:trial )?subscription from (.{1,100}?) on Google Play/i);if(vendor)company=clean(vendor[1]);const product=body.match(/Item\s+Price\s+([^\n]{3,180})\s*\n+\s*(?:[$€£]|USD|EUR|GBP)\s*\d/i);if(product){description=clean(product[1]);productLabel=description}}
+ if(play){const vendor=t.match(/(?:trial )?subscription from (.{1,100}?) on Google Play/i);if(vendor){company=clean(vendor[1]);billingCompany=company}const product=body.match(/(?:^|\n)\s*Item\s+Price\s+([^\n]{3,180})\s*\n+\s*(?:[$€£]|USD|EUR|GBP)\s*\d/i);if(product){description=clean(product[1]);productLabel=description}}
  let p=price(t),trialEnd=dateAfter(t,'(?:your |free )?trial (?:will end|ends|expires|will expire)'),renewal=dateAfter(t,'(?:next (?:renewal|billing date|payment)|(?:subscription|membership) (?:will renew|renews)|automatically (?:renewed|charged))'),deadline=dateAfter(t,'cancel (?:by|before)|cancellation deadline'),start=dateAfter(t,'(?:order date|trial start(?:ed)?|subscription start(?:ed)?)');
  if(trial&&trialEnd&&!renewal&&/automatically charged/i.test(t))renewal=trialEnd;
  if(!company)return null;
  let at=Number(m.internalDate),createdAt=Number.isFinite(at)&&at>0&&at<=8640000000000000?new Date(at).toISOString():new Date().toISOString();
- const identity=identifySubscription({subject,from,body,billingCompany,product:productLabel},records);const payload={...identity,company:identity.company||company,description,amount:p.amount,currency:p.currency,frequency:p.frequency,status,start,renewal,trialEnd,promoEnd:'',deadline,instructions:play?'Manage in Google Play subscriptions.':'',sources:['gmail:'+m.id]};
+ const identity=identifySubscription({subject,from,body,billingCompany,product:productLabel},records);const estimatedRenewal=renew&&!trial&&!cancelled&&!failure&&!renewal?estimateRenewal(start,p.frequency):'';
+ const payload={...identity,company:identity.company||company,description,amount:p.amount,currency:p.currency,currencySymbol:p.currencySymbol,frequency:p.frequency,status,start,renewal,estimatedRenewal,trialEnd,promoEnd:'',deadline,instructions:play?'Manage in Google Play subscriptions.':'',sources:['gmail:'+m.id]};
  const explanation=clean(status+' · '+identity.identityStatus+' · '+subject+(p.display?' · '+p.display:' · recurring amount unknown')+(p.amount!==null&&!p.currency?' · verify currency':'')+(trialEnd?' · trial ends '+trialEnd:'')+(renewal?' · renewal '+renewal:'')+' · verify against original email; no intent inferred.',500);
- return {id:'gmail-'+m.id,createdAt,kind:'subscription',base:null,payload,explanation,approval:'PENDING',local:true,messageId:m.id};
+ return {id:'gmail-'+m.id,createdAt,kind:'subscription',base:null,payload,explanation,approval:'PENDING',local:true,messageId:m.id,parserVersion:PARSER_VERSION};
 }
 function alreadyHandled(db,id){let source='gmail:'+id;return !!X.getExt(db,'decision:gmail-'+id)||P.subscriptions(db).some(s=>(s.sources||[]).some(x=>x===source||x===id||String(x).endsWith('/'+id)))||(X.initExt(db).proposals||[]).some(p=>p.kind==='subscription'&&(p.payload?.sources||[]).some(x=>x===source||x===id||String(x).endsWith('/'+id)))}
 export function pending(db){return state(db).pending.filter(p=>safeId(p.messageId)&&!alreadyHandled(db,p.messageId))}
@@ -107,6 +113,18 @@ export async function scan(db,{request=api,now=Date.now(),force=false,maxPages=4
  let examined=0,added=0,pages=0,seen=new Set(s.seen);
  s.pending=pending(db);
  async function checkpoint(){s.seen=[...seen].slice(-50000);if(!await save())throw Error('Local save failed; scan checkpoint not verified')}
+ // Re-read previously queued messages in bounded batches with the improved parser.
+ // Preserve the original candidate if the message is missing or no longer parses.
+ // Accepted/rejected records are excluded by pending(); no user decisions are changed.
+ let refreshed=0;
+ for(const old of s.pending.filter(p=>p.parserVersion!==PARSER_VERSION).slice(0,25)){
+   let m;try{m=await request('/messages/'+encodeURIComponent(old.messageId)+'?format=full&fields=id,internalDate,snippet,payload')}catch(e){if(!/\b404\b/.test(e.message))throw e}
+   if(m&&m.id!==old.messageId)throw Error('Gmail message identity mismatch');
+   const current=m?candidate(m,P.subscriptions(db)):null;
+   const idx=s.pending.findIndex(p=>p.messageId===old.messageId);
+   if(idx>=0){s.pending[idx]=current||{...old,parserVersion:PARSER_VERSION};refreshed++}
+ }
+ if(refreshed)await checkpoint();
  while(pages<maxPages&&(s.recent||s.history)&&s.pending.length<300){
   const isRecent=!!s.recent, cursor=isRecent?s.recent:s.history;
   let q=QUERY+' before:'+cursor.before+(isRecent?' after:'+cursor.after:'');
@@ -132,5 +150,5 @@ export async function scan(db,{request=api,now=Date.now(),force=false,maxPages=4
   }
   pages++;await checkpoint();progress({examined,added,pages,historyDone:s.historyDone,recentDone:!s.recent});
  }
- return {examined,added,pages,recentDone:!s.recent,historyDone:s.historyDone,queueFull:s.pending.length>=300}
+ return {examined,added,refreshed,pages,recentDone:!s.recent,historyDone:s.historyDone,queueFull:s.pending.length>=300}
 }
