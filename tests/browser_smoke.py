@@ -87,7 +87,7 @@ with sync_playwright() as p:
  page.locator('.dashboard-tile[data-v=calendar]').click();page.locator('#nav [data-v=subscriptions]').click()
  expect(page.locator('[data-p="sub-proposal"]')).to_have_count(0)
  assert page.evaluate("""async () => {let d=await (await import('./storage.js')).load(),P=await import('./planner.js'),X=await import('./extensions.js');let s=P.subscriptions(d);return s.length===2&&s.find(v=>v.company==='Synthetic service').amount===15&&X.getExt(d,'decision:gmail-synthetic-reject').status==='rejected'}""")
- assert len(dialogs)==2 and 'Possible duplicate' in dialogs[0] and 'selected record' in dialogs[1],dialogs
+ assert len(dialogs)==3 and 'Possible duplicate' in dialogs[0] and 'selected record' in dialogs[1] and 'Possible duplicate' in dialogs[2],dialogs
  dialogs.clear()
  print('PASS Gmail and connector review, explicit matching, rejection and reload deduplication')
  page.locator('#nav [data-v=dashboard]').click();page.locator('.dashboard-tile[data-v=workout]').click();page.locator('[data-act="unscheduled"][data-kind="lift"]').click();page.locator('#exercise-search').fill('lat pulldown');page.locator('[data-x="picker-select"][data-bank="builtin:lat pulldown"]').click();page.get_by_role('heading',name='Lat pulldown').wait_for();page.locator('[data-act="add-ex"]').click();page.locator('#exercise-search').fill('plank');page.locator('[data-x="picker-select"][data-bank="builtin:plank"]').click();page.get_by_role('heading',name='Plank',exact=True).wait_for();print('PASS workout exercise picker')

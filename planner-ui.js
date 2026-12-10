@@ -38,7 +38,10 @@ function subQuick(s,action,id){
  let cost=s.amount==null?'Price unknown':(s.currency||s.currencySymbol||'')+(s.currency?' ':'')+Number(s.amount).toFixed(2)+(freq?' / '+freq:'');
  let today=C.dayKey(),date=s.renewal,estimate=s.estimatedRenewal,renewal='Renewal unknown';
  const fmt=d=>{try{return new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',...(d.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{}) ,timeZone:'UTC'}).format(new Date(d+'T00:00:00Z'))}catch{return 'unknown'}};
- if(s.status==='cancelled')renewal='Cancelled';
+ if(/^cancelled(?:\/expired evidence)?$/.test(s.status||''))renewal='Cancelled';
+ else if(/^cancellation reported/.test(s.status||''))renewal='Cancellation reported · verify';
+ else if(s.status==='payment failure')renewal='Payment failed · verify';
+ else if(s.status==='renewal due'&&date&&date>=today)renewal='Due '+fmt(date);
  else if(date&&date>=today)renewal='Renews '+fmt(date);
  else if(estimate&&estimate>=today)renewal='Est. renews '+fmt(estimate);
  else if(s.trialEnd&&s.trialEnd>=today)renewal='Trial ends '+fmt(s.trialEnd);
