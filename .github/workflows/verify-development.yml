@@ -1,7 +1,7 @@
 name: Verify development and package OCR
 on:
   push:
-    branches: ['development/v2.1']
+    branches: ['development/v2.1', 'dev/v2.2']
   pull_request:
     branches: ['main']
   workflow_dispatch:
@@ -33,6 +33,8 @@ jobs:
         run: python tools/prepare_ocr.py
       - name: Verify OCR assets
         run: python tools/verify_ocr.py
+      - name: Prepare and verify pinned offline fonts
+        run: python tools/prepare_fonts.py
       - name: Run regression and migration tests
         run: python -u tests/run_all.py
       - name: Test actual OCR without external HTTP requests

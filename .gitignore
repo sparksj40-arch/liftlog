@@ -1,5 +1,6 @@
 # Generated build output, development environment and private exports
 ocr-assets/
+font-assets/
 _site/
 .venv/
 __pycache__/

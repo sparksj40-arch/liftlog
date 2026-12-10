@@ -1,0 +1,7 @@
+{
+  "appId": "org.personaldashboard.liftlog.experiment",
+  "appName": "Dashboard Experiment",
+  "webDir": "www",
+  "server": {"hostname": "localhost", "androidScheme": "https", "cleartext": false},
+  "android": {"allowMixedContent": false, "webContentsDebuggingEnabled": false}
+}

@@ -41,8 +41,8 @@ test('backup merge retains distinct conflicting revisions',()=>{
   assert.equal(X.getExt(result.next,key).text,'local');assert.equal(result.next.extension.events.length,3);
 });
 test('dashboard shortcut preferences default, deduplicate and allow empty list',()=>{
-  assert.deepEqual(U.dashboardShortcuts({}),['start-workout','new-note','new-meal']);
-  assert.deepEqual(U.dashboardShortcuts({dashboardShortcuts:['calendar','bad','calendar','ai']}),['calendar','ai']);
+  assert.deepEqual(U.dashboardShortcuts({}),['start-workout','new-note','calendar']);
+  assert.deepEqual(U.dashboardShortcuts({dashboardShortcuts:['calendar','bad','calendar','new-meal','ai']}),['calendar','ai']);
   assert.deepEqual(U.dashboardShortcuts({dashboardShortcuts:[]}),[]);
 });
 test('dashboard customization saves order and dispatches direct actions',async()=>{
@@ -52,10 +52,10 @@ test('dashboard customization saves order and dispatches direct actions',async()
   try{
     U.connect({db:()=>state,persist:async()=>{persisted=C.clone(state.prefs);return true},render:()=>{},navigate:v=>actions.push(v),quickAction:id=>actions.push(id)});U.install();
     const click=async(x,id)=>{handlers.click({target:{closest:()=>({dataset:{x,id}})}});await new Promise(r=>setImmediate(r));assert.deepEqual(alerts,[])};
-    await click('dashboard-toggle','calendar');await click('dashboard-up','calendar');await click('dashboard-toggle','start-workout');
-    assert.deepEqual(persisted.dashboardShortcuts,['new-note','calendar','new-meal']);
-    await click('dashboard-go','calendar');await click('dashboard-go','new-meal');assert.deepEqual(actions,['calendar','food']);
-    await click('dashboard-reset');assert.deepEqual(persisted.dashboardShortcuts,['start-workout','new-note','new-meal']);
+    await click('dashboard-toggle','measurements');await click('dashboard-up','measurements');await click('dashboard-toggle','start-workout');
+    assert.deepEqual(persisted.dashboardShortcuts,['new-note','measurements','calendar']);
+    await click('dashboard-go','calendar');await click('dashboard-go','measurements');assert.deepEqual(actions,['calendar','measurements']);
+    await click('dashboard-reset');assert.deepEqual(persisted.dashboardShortcuts,['start-workout','new-note','calendar']);
   }finally{globalThis.document=oldDoc;globalThis.alert=oldAlert}
 });
 test('classic worker precaches backup module and shares the same queue implementation',()=>{
